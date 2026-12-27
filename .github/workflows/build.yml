@@ -1,0 +1,48 @@
+name: Build AncientShips
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Unzip the project
+        run: |
+          zip=$(find . -maxdepth 1 -name 'AncientShips-0.1.5*.zip' | head -n 1)
+          if [ -z "$zip" ]; then
+            echo "Upload AncientShips-0.1.5-github.zip to the top of the repository."
+            exit 1
+          fi
+          unzip -q "$zip" -d project
+
+      - name: Download and prepare Paper 26.4
+        run: |
+          set -euo pipefail
+          agent="AncientShips-build (https://github.com/${GITHUB_REPOSITORY})"
+          url=$(curl -fsSL -A "$agent" https://fill.papermc.io/v3/projects/paper/versions/26.4/builds/latest \
+            | jq -er '.downloads["server:default"].url')
+          mkdir paper-server
+          curl -fsSL -A "$agent" -o paper-server/paper.jar "$url"
+          cd paper-server
+          java -Dpaperclip.patchonly=true -jar paper.jar
+
+      - name: Build plugin
+        run: bash project/build.sh paper-server
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AncientShips-plugin
+          path: project/build/*.jar
+          if-no-files-found: error
